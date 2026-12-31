@@ -34,6 +34,7 @@ There are no libraries and no Gradle, only Java files and a build script. The to
 ```
 npm test                              the tests
 npm run build                         makes build/release/launcher.apk
+npm run build -- --play               makes build/play/launcher.aab for Google Play
 npm run release -- "What changed"     tests, builds, and puts a new version on your phone
 ```
 
@@ -42,3 +43,5 @@ A release goes to the `release` branch here. The launcher looks there when you g
 **Keep a copy of `signing.p12` somewhere safe.** The first build makes it, and it is not in this repository. Android only accepts updates signed with that file; without it you would have to uninstall the launcher and start over. Never publish it.
 
 To try things out in an emulator without the real servers: `npm run build -- --test` and `node test/server.mjs`.
+
+The version for Google Play is the same app without its own updater (`updates/play` instead of `updates/github`), so it can't install anything. Texts and icon for the store are in `store`.

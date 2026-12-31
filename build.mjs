@@ -7,11 +7,17 @@
 //
 // npm run build -- --test makes build/test/launcher.apk, which talks to servers on this
 // computer (see test/) instead of the real ones. Never release that one.
+//
+// npm run build -- --play makes build/play/launcher.aab for Google Play, which does the updating
+// itself: that version can't install anything. It needs bundletool.jar from
+// https://github.com/google/bundletool/releases in BUNDLETOOL (default: ~/Android/bundletool).
+// It also makes build/play/launcher.apk, the same app for trying out on a phone.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const exe = process.platform === 'win32' ? '.exe' : '';
@@ -24,12 +30,42 @@ export function findJava() {
   return found;
 }
 
-export function build({ test = false, version = Number(readFileSync(join(here, 'VERSION'), 'utf8')) } = {}) {
+/** A zip file with everything in a folder, not compressed. */
+function zip(dir) {
+  const parts = [], index = [];
+  let at = 0;
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name), data = readFileSync(path);
+    const name = Buffer.from(relative(dir, path).replaceAll('\\', '/'));
+    const about = Buffer.alloc(26); // from "version needed" up to the name
+    about.writeUInt16LE(20, 0);
+    about.writeUInt16LE(0x21, 8); // the first date a zip can hold, 1 January 1980
+    about.writeUInt32LE(crc32(data), 10);
+    about.writeUInt32LE(data.length, 14);
+    about.writeUInt32LE(data.length, 18);
+    about.writeUInt16LE(name.length, 22);
+    const where = Buffer.alloc(14);
+    where.writeUInt32LE(at, 10);
+    index.push(Buffer.from([0x50, 0x4b, 1, 2, 20, 0]), about, where, name);
+    parts.push(Buffer.from([0x50, 0x4b, 3, 4]), about, name, data);
+    at += 30 + name.length + data.length;
+  }
+  const list = Buffer.concat(index), end = Buffer.alloc(22), count = index.length / 4;
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(count, 8);
+  end.writeUInt16LE(count, 10);
+  end.writeUInt32LE(list.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, list, end]);
+}
+
+export function build({ test = false, play = false, version = Number(readFileSync(join(here, 'VERSION'), 'utf8')) } = {}) {
   const sdk = process.env.ANDROID_HOME || join(homedir(), 'Android/Sdk');
   const tools = join(sdk, 'build-tools/36.0.0'), platform = join(sdk, 'platforms/android-36/android.jar');
   if (!existsSync(platform)) throw new Error('No Android SDK found. Set ANDROID_HOME; see the top of build.mjs.');
   const javaHome = findJava();
-  const out = join(here, test ? 'build/test' : 'build/release');
+  const out = join(here, play ? 'build/play' : test ? 'build/test' : 'build/release');
   const run = (program, ...args) => execFileSync(program, args, { cwd: out, stdio: 'inherit' });
   const tool = (name, ...args) => run(join(tools, name + exe), ...args);
   const java = (name, ...args) => run(join(javaHome, 'bin', name + exe), ...args);
@@ -49,14 +85,19 @@ final class Config {
 }
 `);
   let manifest = readFileSync(join(here, 'AndroidManifest.xml'), 'utf8');
+  if (play) {
+    manifest = manifest.replace(/\s*<!-- Updates -->[^]*?<!-- End of updates -->/g, '');
+    if (/INSTALL_PACKAGES|WITHOUT_USER_ACTION|InstallResult/.test(manifest)) throw new Error('The version for Google Play must not install updates.');
+  }
   if (test) manifest = manifest.replace('usesCleartextTraffic="false"', 'usesCleartextTraffic="true"');
   writeFileSync(join(out, 'AndroidManifest.xml'), manifest);
 
   tool('aapt2', 'compile', '--dir', join(here, 'res'), '-o', 'res.zip');
-  tool('aapt2', 'link', 'res.zip', '-o', 'app.apk', '-I', platform, '--manifest', 'AndroidManifest.xml', '--java', 'gen',
+  const link = (file, ...more) => tool('aapt2', 'link', 'res.zip', '-o', file, '-I', platform, '--manifest', 'AndroidManifest.xml', ...more,
     '--min-sdk-version', '31', '--target-sdk-version', '36', '--version-code', String(version), '--version-name', String(version));
+  link('app.apk', '--java', 'gen');
   java('javac', '-encoding', 'UTF-8', '-source', '17', '-target', '17', '-Xlint:-options', '-classpath', platform, '-d', 'classes',
-    ...filesIn(join(here, 'src'), '.java'), ...filesIn(join(out, 'gen'), '.java'));
+    ...filesIn(join(here, 'src'), '.java'), ...filesIn(join(here, 'updates', play ? 'play' : 'github'), '.java'), ...filesIn(join(out, 'gen'), '.java'));
   java('java', '-cp', join(tools, 'lib/d8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '31', '--lib', platform, '--output', '.',
     ...filesIn(join(out, 'classes'), '.class'));
   tool('aapt', 'add', 'app.apk', 'classes.dex');
@@ -71,7 +112,28 @@ final class Config {
     '--out', 'launcher.apk', 'aligned.apk');
   const apk = join(out, 'launcher.apk');
   console.log(`Made version ${version}: ${apk}`);
-  return { apk, version };
+  if (!play) return { apk, version };
+
+  // An app bundle: the same parts, laid out in the way Google Play wants them.
+  const bundletool = process.env.BUNDLETOOL || join(homedir(), 'Android/bundletool/bundletool.jar');
+  if (!existsSync(bundletool)) throw new Error('No bundletool found. Set BUNDLETOOL; see the top of build.mjs.');
+  const base = join(out, 'base');
+  // On Windows, aapt2 doesn't make the folders itself.
+  for (const dir of readdirSync(join(here, 'res'))) if (!dir.startsWith('values')) mkdirSync(join(base, 'res', dir), { recursive: true });
+  link('base', '--proto-format', '--output-to-dir');
+  mkdirSync(join(base, 'manifest'));
+  mkdirSync(join(base, 'dex'));
+  renameSync(join(base, 'AndroidManifest.xml'), join(base, 'manifest/AndroidManifest.xml'));
+  copyFileSync(join(out, 'classes.dex'), join(base, 'dex/classes.dex'));
+  writeFileSync(join(out, 'base.zip'), zip(base));
+  java('java', '-jar', bundletool, 'build-bundle', '--modules=base.zip', '--output=launcher.aab');
+  // Only the old kind of signature: that is the one a bundle has.
+  java('java', '-jar', join(tools, 'lib/apksigner.jar'), 'sign', '--ks', key, '--ks-pass', password, '--min-sdk-version', '23',
+    '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'false', '--v3-signing-enabled', 'false', '--v4-signing-enabled', 'false', 'launcher.aab');
+  java('java', '-jar', bundletool, 'validate', '--bundle=launcher.aab');
+  const aab = join(out, 'launcher.aab');
+  console.log(`For Google Play: ${aab}`);
+  return { apk, aab, version };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) build({ test: process.argv.includes('--test') });
+if (process.argv[1] === fileURLToPath(import.meta.url)) build({ test: process.argv.includes('--test'), play: process.argv.includes('--play') });
