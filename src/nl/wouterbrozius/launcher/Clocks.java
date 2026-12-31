@@ -4,9 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.icu.text.TimeZoneNames;
 import android.icu.util.TimeZone;
-import android.text.Editable;
-import android.text.InputType;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -127,34 +124,16 @@ final class Clocks extends LinearLayout {
                 return row;
             }
         };
-        EditText search = new EditText(c);
-        search.setHint(R.string.search_place);
-        search.setHintTextColor(Theme.soft);
-        search.setTextColor(Theme.ink);
-        search.setTextCursorDrawable(Theme.cursor(c));
-        search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.soft));
-        search.setSingleLine();
-        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        search.setMinHeight(Ui.dp(c, 52));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int n) {}
-            @Override public void afterTextChanged(Editable s) {
-                String wanted = Apps.fold(s.toString().trim());
-                shown.clear();
-                for (Place p : places) if (p.folded.contains(wanted)) shown.add(p);
-                adapter.notifyDataSetChanged();
-            }
+        EditText search = Ui.search(c, R.string.search_place, typed -> {
+            String wanted = Apps.fold(typed);
+            shown.clear();
+            for (Place p : places) if (p.folded.contains(wanted)) shown.add(p);
+            adapter.notifyDataSetChanged();
         });
         ListView list = new ListView(c);
         list.setDivider(null);
         list.setAdapter(adapter);
-        LinearLayout box = Ui.column(c);
-        LayoutParams top = new LayoutParams(-1, -2);
-        top.setMargins(Ui.dp(c, 20), Ui.dp(c, 8), Ui.dp(c, 20), 0);
-        box.addView(search, top);
-        box.addView(list, new LayoutParams(-1, Ui.dp(c, 300)));
-        AlertDialog dialog = builder.setView(box).show();
+        AlertDialog dialog = Ui.searchable(builder, search, list);
         list.setOnItemClickListener((p, row, i, id) -> {
             List<String> zones = zones();
             if (!zones.contains(shown.get(i).zone)) zones.add(shown.get(i).zone);

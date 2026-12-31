@@ -94,6 +94,55 @@ final class Ui {
         v.getContext().getSystemService(InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
+    /** A search field for in a dialog. */
+    static EditText search(Context c, int hint, java.util.function.Consumer<String> typed) {
+        EditText v = new EditText(c);
+        v.setHint(hint);
+        v.setHintTextColor(Theme.soft);
+        v.setTextColor(Theme.ink);
+        v.setTextCursorDrawable(Theme.cursor(c));
+        v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.soft));
+        v.setSingleLine();
+        v.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        v.setMinimumHeight(dp(c, 52));
+        v.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int n) {}
+            @Override public void afterTextChanged(android.text.Editable s) { typed.accept(s.toString().trim()); }
+        });
+        return v;
+    }
+
+    /** Shows a dialog with a search field and its list. The list keeps its height, so nothing jumps while typing. */
+    static AlertDialog searchable(AlertDialog.Builder builder, EditText search, android.widget.ListView list) {
+        Context c = builder.getContext();
+        LinearLayout box = column(c);
+        LinearLayout.LayoutParams top = new LinearLayout.LayoutParams(-1, -2);
+        top.setMargins(dp(c, 20), dp(c, 8), dp(c, 20), 0);
+        box.addView(search, top);
+        int full = dp(c, 420);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, full, 1);
+        box.addView(list, size);
+        AlertDialog dialog = builder.setView(box).show();
+        android.view.Window window = dialog.getWindow();
+        // Android doesn't make a dialog smaller for the keyboard. So it stays near the top, and the
+        // list gives up what the keyboard covers; that way the button stays in view.
+        window.setGravity(Gravity.TOP);
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        View all = window.getDecorView();
+        all.setOnApplyWindowInsetsListener((v, insets) -> {
+            int keyboard = android.view.WindowInsets.Type.ime(), covered = insets.getInsets(keyboard).bottom;
+            int height = insets.isVisible(keyboard) ? Math.max(dp(c, 104), size.height - covered) : full;
+            if (height != size.height) {
+                size.height = height;
+                list.post(() -> list.setLayoutParams(size));
+            }
+            return v.onApplyWindowInsets(insets);
+        });
+        all.requestApplyInsets();
+        return dialog;
+    }
+
     /** A list of choices. */
     static final class Menu {
         private final Context context;

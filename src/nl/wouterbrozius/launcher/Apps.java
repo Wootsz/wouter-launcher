@@ -1,6 +1,7 @@
 package nl.wouterbrozius.launcher;
 
 import android.app.ActivityOptions;
+import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -21,8 +22,12 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.TextView;
 import java.text.Collator;
 import java.text.Normalizer;
@@ -314,15 +319,59 @@ final class Apps {
     private interface Change { void set(App app, boolean on); }
 
     private void choose(Context screen, int title, List<App> apps, java.util.function.Predicate<App> is, Change change) {
-        CharSequence[] names = new CharSequence[apps.size()];
-        boolean[] on = new boolean[apps.size()];
-        for (int i = 0; i < names.length; i++) {
-            names[i] = apps.get(i).name;
-            on[i] = is.test(apps.get(i));
-        }
-        Theme.dialog(screen).setTitle(title)
-                .setMultiChoiceItems(names, on, (d, i, checked) -> change.set(apps.get(i), checked))
-                .setPositiveButton(R.string.done, null).setOnDismissListener(d -> changed.run()).show();
+        AlertDialog.Builder builder = Theme.dialog(screen).setTitle(title).setPositiveButton(R.string.done, null).setOnDismissListener(d -> changed.run());
+        Context c = builder.getContext();
+        Set<String> on = new HashSet<>();
+        for (App a : apps) if (is.test(a)) on.add(a.key);
+        List<App> shown = new ArrayList<>(apps);
+        BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return shown.size(); }
+            @Override public Object getItem(int i) { return shown.get(i); }
+            @Override public long getItemId(int i) { return i; }
+
+            @Override
+            public View getView(int i, View old, ViewGroup parent) {
+                LinearLayout row = (LinearLayout) old;
+                if (row == null) {
+                    row = new LinearLayout(c);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setMinimumHeight(Ui.dp(c, 52));
+                    row.setPadding(Ui.dp(c, 24), 0, Ui.dp(c, 24), 0);
+                    TextView box = Ui.text(c, "", 15, Theme.paper);
+                    box.setGravity(Gravity.CENTER);
+                    LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24));
+                    place.rightMargin = Ui.dp(c, 16);
+                    row.addView(box, place);
+                    row.addView(Ui.text(c, "", 17, Theme.ink), new LinearLayout.LayoutParams(0, -2, 1));
+                }
+                App app = shown.get(i);
+                boolean ticked = on.contains(app.key);
+                TextView box = (TextView) row.getChildAt(0);
+                box.setBackground(Theme.check(c, ticked ? Theme.ink : Theme.soft, ticked));
+                box.setText(ticked ? "✓" : "");
+                ((TextView) row.getChildAt(1)).setText(app.name);
+                row.setStateDescription(ticked ? "✓" : "");
+                return row;
+            }
+        };
+        ListView list = new ListView(c);
+        list.setDivider(null);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, row, i, id) -> {
+            App app = shown.get(i);
+            boolean now = !on.remove(app.key);
+            if (now) on.add(app.key);
+            change.set(app, now);
+            adapter.notifyDataSetChanged();
+        });
+        EditText search = Ui.search(c, R.string.search, typed -> {
+            String wanted = fold(typed);
+            shown.clear();
+            for (App a : apps) if (a.folded.contains(wanted)) shown.add(a);
+            adapter.notifyDataSetChanged();
+            list.setSelection(0);
+        });
+        Ui.searchable(builder, search, list);
     }
 
     boolean grey() { return store.getBoolean("grey", false); }
