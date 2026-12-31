@@ -4,6 +4,7 @@ import android.content.Context;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -25,6 +26,7 @@ final class Drawer extends LinearLayout {
     private List<Apps.App> shown = List.of();
     private boolean open;
     private float downX, downY;
+    private boolean pulling, closing;
 
     private final BaseAdapter adapter = new BaseAdapter() {
         @Override public int getCount() { return shown.size(); }
@@ -55,14 +57,16 @@ final class Drawer extends LinearLayout {
         search.setHintTextColor(Theme.soft);
         search.setTextColor(Theme.ink);
         search.setTextSize(20);
-        search.setBackground(null);
+        search.setBackground(Theme.box(context));
         search.setTextCursorDrawable(Theme.cursor(search.getContext()));
-        search.setPadding(0, 0, 0, 0);
-        search.setMinHeight(Ui.dp(context, 56));
+        search.setPadding(Ui.dp(context, 20), 0, Ui.dp(context, 20), 0);
+        search.setGravity(Gravity.CENTER_VERTICAL);
         search.setSingleLine();
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_GO);
-        addView(search, new LayoutParams(-1, -2));
+        LayoutParams place = new LayoutParams(-1, Ui.dp(context, 68));
+        place.bottomMargin = Ui.dp(context, 12);
+        addView(search, place);
 
         list = new ListView(context);
         list.setDivider(null);
@@ -120,20 +124,37 @@ final class Drawer extends LinearLayout {
         else end.run();
     }
 
-    /** Pulling the list down when it is already at the top closes the drawer. */
+    /**
+     * Pulling down while the list is at the top closes the drawer. This looks at every touch before
+     * the list does: once the list has started scrolling, it keeps the rest of the touch to itself.
+     */
     @Override
-    public boolean onInterceptTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            downX = e.getX();
-            downY = list.canScrollVertically(-1) ? Float.MAX_VALUE : e.getY();
-        } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && downY != Float.MAX_VALUE) {
-            float dy = e.getY() - downY;
-            if (dy < -slop) downY = Float.MAX_VALUE; // scrolling the list
-            else if (dy > slop * 4 && dy > 2 * Math.abs(e.getX() - downX)) {
-                close(true);
-                return true;
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                downX = e.getX();
+                downY = e.getY();
+                pulling = open && atTop();
+                closing = false;
             }
+            case MotionEvent.ACTION_POINTER_DOWN -> pulling = false;
+            case MotionEvent.ACTION_MOVE -> {
+                float dy = e.getY() - downY;
+                if (pulling && dy > slop * 2 && dy > Math.abs(e.getX() - downX) && atTop()) {
+                    pulling = false;
+                    closing = true;
+                    // The row under the finger must not think it was tapped or held.
+                    MotionEvent cancel = MotionEvent.obtain(e);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    close(true);
+                }
+            }
+            default -> { }
         }
-        return false;
+        return closing || super.dispatchTouchEvent(e);
     }
+
+    private boolean atTop() { return !list.canScrollVertically(-1); }
 }

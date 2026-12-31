@@ -67,10 +67,10 @@
     <string name="stop">Stop</string>
     <string name="new_chat">New chat</string>
     <string name="thinking">Thinking…</string>
-    <string name="need_key">To chat here you need an API key from the Claude Console (platform.claude.com). It is paid per use, separately from a Claude subscription.</string>
+    <string name="need_key">Ask something here and it opens in the Claude app, which uses your Claude subscription. To get the answers on this page instead, enter an API key from the Claude Console (platform.claude.com). That is paid per use, separately from a subscription.</string>
     <string name="enter_key">Enter API key</string>
     <string name="key_help">The key is stored encrypted on this phone and only sent to Anthropic. Leave this empty to remove it.</string>
-    <string name="open_claude_app">Open the Claude app instead</string>
+    <string name="open_claude_app">Open the Claude app</string>
     <string name="model">Model</string>
     <string name="refused">Claude declined to answer this. Try asking it differently.</string>
     <string name="cut_off">(The answer was too long and stops here.)</string>

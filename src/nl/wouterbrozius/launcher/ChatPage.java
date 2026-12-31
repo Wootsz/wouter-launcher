@@ -24,6 +24,8 @@ import org.json.JSONObject;
 
 /** A chat with Claude. The conversation stays until you start a new one. */
 final class ChatPage extends LinearLayout {
+    private static final String CLAUDE_APP = "com.anthropic.claude";
+
     private final HomeActivity home;
     private final SharedPreferences store;
     private final AtomicFile file;
@@ -88,7 +90,7 @@ final class ChatPage extends LinearLayout {
         String question = field.getText().toString().trim(), key = Secret.get(home, Secret.CLAUDE);
         if (question.isEmpty()) return;
         if (key == null) {
-            draw();
+            askClaudeApp(question);
             return;
         }
         if (messages.length() == 0) {
@@ -208,7 +210,6 @@ final class ChatPage extends LinearLayout {
     private void draw() {
         list.removeAllViews();
         boolean ready = Secret.has(home, Secret.CLAUDE);
-        input.setVisibility(ready ? VISIBLE : GONE);
         for (int i = 0; i < messages.length(); i++) {
             JSONObject m = messages.optJSONObject(i);
             String role = m.optString("role");
@@ -256,8 +257,16 @@ final class ChatPage extends LinearLayout {
         });
     }
 
+    /** Without a key, the Claude app answers. That one uses your subscription. */
+    private void askClaudeApp(String question) {
+        boolean opened = Ui.open(home,
+                new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(CLAUDE_APP).putExtra(Intent.EXTRA_TEXT, question),
+                new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new").buildUpon().appendQueryParameter("q", question).build()));
+        if (opened) field.setText("");
+    }
+
     private void openClaudeApp() {
-        Intent app = home.getPackageManager().getLaunchIntentForPackage("com.anthropic.claude");
+        Intent app = home.getPackageManager().getLaunchIntentForPackage(CLAUDE_APP);
         Ui.open(home, app != null ? app : new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new")));
     }
 

@@ -76,12 +76,18 @@ final class Ui {
         Toast.makeText(c, text, Toast.LENGTH_LONG).show();
     }
 
-    static void open(Context c, Intent intent) {
-        try {
-            c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (RuntimeException e) { // no app for it, or not allowed
-            say(c, R.string.cannot_open);
+    /** Opens the first of these that works on this phone. */
+    static boolean open(Context c, Intent... ways) {
+        for (Intent intent : ways) {
+            try {
+                c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (RuntimeException e) {
+                // No app for it, or not allowed.
+            }
         }
+        say(c, R.string.cannot_open);
+        return false;
     }
 
     static void hideKeyboard(View v) {
@@ -121,6 +127,9 @@ final class Ui {
     static void ask(Context c, int title, String help, String value, boolean secret, Consumer<String> answer) {
         AlertDialog.Builder builder = Theme.dialog(c);
         EditText field = new EditText(builder.getContext());
+        field.setTextColor(Theme.ink);
+        field.setTextCursorDrawable(Theme.cursor(c));
+        field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Theme.soft));
         field.setText(value);
         field.setSelection(value.length());
         field.setSingleLine();
@@ -135,6 +144,7 @@ final class Ui {
                 .setNegativeButton(R.string.cancel, null).create();
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         dialog.show();
+        Theme.dress(dialog);
         field.requestFocus();
     }
 

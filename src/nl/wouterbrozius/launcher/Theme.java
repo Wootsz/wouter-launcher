@@ -9,12 +9,17 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsetsController;
+import android.widget.Button;
+import android.widget.CheckedTextView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -65,7 +70,44 @@ final class Theme {
     private static boolean light() { return contrast(paper, Color.BLACK) > contrast(paper, Color.WHITE); }
 
     static AlertDialog.Builder dialog(Context c) {
-        return new AlertDialog.Builder(c, light() ? R.style.DialogLight : R.style.Dialog);
+        return new AlertDialog.Builder(c, light() ? R.style.DialogLight : R.style.Dialog) {
+            @Override
+            public AlertDialog show() {
+                AlertDialog dialog = super.show();
+                dress(dialog);
+                return dialog;
+            }
+        };
+    }
+
+    /**
+     * Colours everything in a dialog that is on screen. Phone makers fill in colours of their own
+     * (dark text on a dark dialog, on a Motorola in light mode), so nothing is left to the phone.
+     */
+    static void dress(AlertDialog dialog) {
+        Context c = dialog.getContext();
+        dialog.getWindow().setBackgroundDrawable(new InsetDrawable(round(c, raised, 28), Ui.dp(c, 16)));
+        for (int id : new int[] { c.getResources().getIdentifier("alertTitle", "id", "android"), android.R.id.message }) {
+            TextView text = id == 0 ? null : dialog.findViewById(id);
+            if (text != null) text.setTextColor(ink);
+        }
+        for (int which : new int[] { AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE }) {
+            Button button = dialog.getButton(which);
+            if (button != null) button.setTextColor(new ColorStateList(new int[][] { { -android.R.attr.state_enabled }, {} }, new int[] { mix(0.35f), ink }));
+        }
+        ListView list = dialog.getListView();
+        if (list == null) return;
+        // The rows come later, and more of them while scrolling.
+        list.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+            @Override
+            public void onChildViewAdded(View parent, View row) {
+                if (!(row instanceof TextView text)) return;
+                text.setTextColor(ink);
+                text.setCompoundDrawableTintList(ColorStateList.valueOf(ink));
+                if (text instanceof CheckedTextView box) box.setCheckMarkTintList(ColorStateList.valueOf(ink));
+            }
+            @Override public void onChildViewRemoved(View parent, View row) {}
+        });
     }
 
     private static GradientDrawable round(Context c, int colour, float radius) {
@@ -80,6 +122,8 @@ final class Theme {
     }
 
     static Drawable bubble(Context c) { return round(c, raised, 12); }
+
+    static Drawable box(Context c) { return round(c, raised, 20); }
 
     static Drawable cursor(Context c) {
         GradientDrawable shape = round(c, ink, 0);
@@ -102,9 +146,8 @@ final class Theme {
             place.bottomMargin = gap;
             list.addView(row, place);
         }
-        int text = light() ? Color.BLACK : Color.WHITE;
-        list.addView(Ui.button(c, c.getString(R.string.own_paper), text, () -> { dialog[0].dismiss(); pick(home, true); }));
-        list.addView(Ui.button(c, c.getString(R.string.own_ink), text, () -> { dialog[0].dismiss(); pick(home, false); }));
+        list.addView(Ui.button(c, c.getString(R.string.own_paper), ink, () -> { dialog[0].dismiss(); pick(home, true); }));
+        list.addView(Ui.button(c, c.getString(R.string.own_ink), ink, () -> { dialog[0].dismiss(); pick(home, false); }));
         ScrollView scroll = new ScrollView(c);
         scroll.addView(list);
         dialog[0] = builder.setView(scroll).show();
@@ -151,11 +194,14 @@ final class Theme {
         int[] names = { R.string.hue, R.string.saturation, R.string.brightness };
         for (int i = 0; i < 3; i++) {
             int part = i, most = i == 0 ? 359 : 100;
-            TextView name = Ui.text(c, c.getString(names[i]), 14, 0xff808080);
+            TextView name = Ui.text(c, c.getString(names[i]), 14, soft);
             name.setPadding(0, Ui.dp(c, 14), 0, Ui.dp(c, 4));
             box.addView(name);
             SeekBar slider = sliders[i] = new SeekBar(c);
             slider.setMax(most);
+            slider.setThumbTintList(ColorStateList.valueOf(ink));
+            slider.setProgressTintList(ColorStateList.valueOf(ink));
+            slider.setProgressBackgroundTintList(ColorStateList.valueOf(soft));
             slider.setProgress(Math.round(i == 0 ? hsv[0] : hsv[i] * 100));
             slider.setContentDescription(c.getString(names[i]));
             slider.setMinimumHeight(Ui.dp(c, 40));

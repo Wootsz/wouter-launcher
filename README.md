@@ -15,7 +15,7 @@ Swipe up for all apps, with search. It needs Android 12 or newer.
 2. Open **Launcher** and tap **Tap to make this your home screen**.
 3. When the first update is ready, the home page says so. Tap it and allow the launcher to install apps. You only do this once.
 4. For the to-do lists: open the notes app on your phone, **More → Connect launcher**.
-5. For Claude: make an API key in the [Claude Console](https://platform.claude.com) and enter it on the Claude page. It is paid per use, separately from a Claude subscription. The key is encrypted on the phone and only sent to Anthropic.
+5. Claude works right away: a question you type there opens in the Claude app, on your own Claude account. To get the answers in the launcher itself, make an API key in the [Claude Console](https://platform.claude.com) and enter it on the Claude page. It is paid per use, separately from a Claude subscription. The key is encrypted on the phone and only sent to Anthropic.
 
 ## Use
 

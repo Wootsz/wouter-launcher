@@ -67,10 +67,10 @@
     <string name="stop">Stop</string>
     <string name="new_chat">Nieuwe chat</string>
     <string name="thinking">Denkt na…</string>
-    <string name="need_key">Om hier te chatten heb je een API-sleutel uit de Claude Console nodig (platform.claude.com). Je betaalt per gebruik, los van een Claude-abonnement.</string>
+    <string name="need_key">Stel hier een vraag en die opent in de Claude-app, die je Claude-abonnement gebruikt. Wil je de antwoorden op deze pagina zien, voer dan een API-sleutel uit de Claude Console in (platform.claude.com). Die betaal je per gebruik, los van een abonnement.</string>
     <string name="enter_key">API-sleutel invoeren</string>
     <string name="key_help">De sleutel wordt versleuteld op deze telefoon bewaard en alleen naar Anthropic gestuurd. Laat dit leeg om hem te verwijderen.</string>
-    <string name="open_claude_app">Liever de Claude-app openen</string>
+    <string name="open_claude_app">De Claude-app openen</string>
     <string name="model">Model</string>
     <string name="refused">Claude wil hier geen antwoord op geven. Probeer het anders te vragen.</string>
     <string name="cut_off">(Het antwoord was te lang en stopt hier.)</string>

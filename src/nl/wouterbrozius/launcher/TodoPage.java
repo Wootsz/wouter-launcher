@@ -2,7 +2,6 @@ package nl.wouterbrozius.launcher;
 
 import android.content.ComponentName;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Paint;
 import android.net.Uri;
 import android.text.InputType;
@@ -149,16 +148,11 @@ final class TodoPage extends LinearLayout {
         return row;
     }
 
-    /** In the Notes app if it's installed, otherwise in the browser. */
+    /** In the Notes app, or in the browser if that isn't installed or is too old to do this. */
     private void openNotes(String place) {
-        try {
-            home.getPackageManager().getPackageInfo(NOTES_APP, 0);
-            Intent intent = new Intent("nl.wouterbrozius.notes.OPEN").setComponent(new ComponentName(NOTES_APP, NOTES_APP + ".OpenActivity"))
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            if (place != null) intent.putExtra("hash", place);
-            Ui.open(home, intent);
-        } catch (PackageManager.NameNotFoundException e) {
-            Ui.open(home, new Intent(Intent.ACTION_VIEW, Uri.parse(Config.NOTES + (place == null ? "" : place))));
-        }
+        Intent app = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(new ComponentName(NOTES_APP, NOTES_APP + ".OpenActivity")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (place != null) app.putExtra("hash", place);
+        Ui.open(home, app, new Intent(Intent.ACTION_VIEW, Uri.parse(Config.NOTES + (place == null ? "" : place))));
     }
 }
