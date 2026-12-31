@@ -27,6 +27,12 @@ final class ClaudeSite extends FrameLayout {
     private WebView web; // made on the first visit, as it takes a lot of memory
     private boolean inView;
     private long lastGone;
+    private boolean wasHidden;
+    /**
+     * Stops the scripts of the page. onPause doesn't do that, and Android doesn't freeze a home
+     * screen as it does other apps: without this, the site keeps using the battery all day.
+     */
+    private final Runnable sleep = () -> { if (web != null) web.pauseTimers(); };
 
     ClaudeSite(HomeActivity home) {
         super(home);
@@ -38,12 +44,32 @@ final class ClaudeSite extends FrameLayout {
     void show() {
         inView = true;
         if (web == null) make();
+        Ui.main.removeCallbacks(sleep);
+        web.resumeTimers(); // for a new page too: this setting is for all pages of the app
         web.onResume();
+        if (wasHidden) {
+            // With the screen off, Android throws away what the page had drawn. Out of view, it isn't
+            // drawn again, and then it stayed empty. Showing it anew makes it draw everything.
+            wasHidden = false;
+            WebView page = web;
+            page.setVisibility(INVISIBLE);
+            page.post(() -> page.setVisibility(VISIBLE));
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) wasHidden = true;
     }
 
     void pause() {
         inView = false;
-        if (web != null) web.onPause();
+        if (web == null) return;
+        web.onPause();
+        // Not at once: an answer that is coming in can finish, and a quick look elsewhere costs nothing.
+        Ui.main.removeCallbacks(sleep);
+        Ui.main.postDelayed(sleep, 30_000);
     }
 
     /**
@@ -66,6 +92,7 @@ final class ClaudeSite extends FrameLayout {
     }
 
     void close() {
+        Ui.main.removeCallbacks(sleep);
         if (web == null) return;
         removeAllViews();
         web.destroy();

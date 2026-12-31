@@ -53,7 +53,9 @@ http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       return res.end(`<meta name=viewport content="width=device-width"><body style="font:20px sans-serif;color:#888"><p id=p></p>
         <button style="font-size:30px" onclick="history.pushState(0,'','/site/chat/1234');show()">Ask</button><p>loaded ${Date.now() % 1e6}</p>
-        <script>const show = () => p.textContent = 'At ' + location.pathname; show()</script>`);
+        <script>const show = () => p.textContent = 'At ' + location.pathname; show();
+        // Busy, as a real site can be: to see whether it stops when it is out of view.
+        let n = 0; setInterval(() => { const t = performance.now(); while (performance.now() - t < 5); n++; }, 50)</script>`);
     }
     if (pathname.startsWith('/updates/')) {
       const file = join(updates, pathname.slice(9).replace(/[^\w.-]/g, ''));
