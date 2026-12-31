@@ -1,0 +1,10 @@
+{
+  "name": "wouter-launcher",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/run.mjs",
+    "release": "node release.mjs"
+  }
+}
