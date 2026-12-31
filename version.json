@@ -1,1 +1,1 @@
-{"version":5,"sha256":"4645fb4046f008d520fb712bcf133488cfd1aadbfcb70cab4a7e203ac415d32c","changes":"The Claude page goes back to the conversation you left"}
+{"version":6,"sha256":"7ce7392306813b9c45d724733bcfaf82cc2c2d6e15276fabb34b9aab5d3ad48d","changes":"Uses less battery: the Claude page sleeps when you leave it, and no longer stays blank after the screen was off"}
