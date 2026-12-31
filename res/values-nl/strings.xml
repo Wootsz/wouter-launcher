@@ -7,7 +7,7 @@
     <string name="make_default">Tik om dit je startscherm te maken</string>
     <string name="search">Zoek apps</string>
     <string name="all_apps">Alle apps</string>
-    <string name="no_favourites">Houd een lege plek vast om je meestgebruikte apps te kiezen.</string>
+    <string name="no_favourites">Tik op Apps kiezen om je meestgebruikte apps hier te zetten.</string>
     <string name="choose_favourites">Apps voor deze pagina kiezen</string>
     <string name="hidden_apps">Verborgen apps</string>
     <string name="no_hidden">Geen verborgen apps. Houd een app in de lijst vast om die te verbergen.</string>
@@ -67,7 +67,7 @@
     <string name="stop">Stop</string>
     <string name="new_chat">Nieuwe chat</string>
     <string name="thinking">Denkt na…</string>
-    <string name="need_key">Stel hier een vraag en die opent in de Claude-app, die je Claude-abonnement gebruikt. Wil je de antwoorden op deze pagina zien, voer dan een API-sleutel uit de Claude Console in (platform.claude.com). Die betaal je per gebruik, los van een abonnement.</string>
+    <string name="need_key">Wat je hier vraagt, opent in de Claude-app. Kies Menu en dan Chatten op deze pagina om claude.ai hier te gebruiken.</string>
     <string name="enter_key">API-sleutel invoeren</string>
     <string name="key_help">De sleutel wordt versleuteld op deze telefoon bewaard en alleen naar Anthropic gestuurd. Laat dit leeg om hem te verwijderen.</string>
     <string name="open_claude_app">De Claude-app openen</string>
@@ -104,4 +104,14 @@
     <string name="sample">Zo ziet het eruit</string>
     <string name="unreadable">Te slecht leesbaar</string>
     <string name="chatting">Claude is nog aan het antwoorden. Probeer het daarna opnieuw.</string>
+    <string name="choose_apps">Apps kiezen</string>
+    <string name="add_clock">Klok toevoegen</string>
+    <string name="remove_clock">Deze klok weghalen</string>
+    <string name="search_place">Stad of land</string>
+    <string name="hide_done">Verberg klaar</string>
+    <string name="show_done">Toon klaar</string>
+    <string name="hidden_done">%1$d klaar</string>
+    <string name="use_app">Vragen naar de Claude-app sturen</string>
+    <string name="use_site">Chatten op deze pagina</string>
+    <string name="sign_in_email">Inloggen met Google of Apple werkt niet binnen andere apps. Vul in plaats daarvan hieronder het e-mailadres van je Claude-account in. Claude stuurt je dan een e-mail om mee in te loggen.</string>
 </resources>

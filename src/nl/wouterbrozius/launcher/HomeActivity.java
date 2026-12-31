@@ -6,17 +6,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.WindowInsets;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.List;
 
 /** The home screen: your pages in a loop, and the list of all apps over them. */
 public class HomeActivity extends Activity implements LoopPager.Listener {
-    static final int ASK_ROLE = 1, BIND_WIDGET = 2, SET_UP_WIDGET = 3, ASK_CALENDAR = 4;
+    static final int ASK_ROLE = 1, BIND_WIDGET = 2, SET_UP_WIDGET = 3, ASK_CALENDAR = 4, PICK_FILE = 5;
 
     private LoopPager pager;
     private Dots dots;
@@ -31,6 +34,7 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
     private ChatPage chatPage;
     private Drawer drawer;
     private boolean resumed;
+    private ValueCallback<Uri[]> picking;
     private boolean inFront; // also while the screen is off
 
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
@@ -53,7 +57,7 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
             switch (page.id()) {
                 case Pages.CALENDAR -> pager.addView(calendarPage = new CalendarPage(this, widgets));
                 case Pages.TODO -> pager.addView(todoPage = new TodoPage(this, notes));
-                case Pages.CLAUDE -> pager.addView(chatPage = new ChatPage(this));
+                case Pages.CLAUDE -> pager.addView(chatPage = new ChatPage(this, widgets));
                 default -> {
                     HomePage view = new HomePage(this, apps, widgets, page);
                     homePages.add(view);
@@ -89,6 +93,7 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
         Updater.attach(null);
         Updater.changed = () -> {};
         if (calendarPage != null) calendarPage.close();
+        if (chatPage != null) chatPage.close();
         apps.close();
         super.onDestroy();
     }
@@ -103,12 +108,14 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
             notes.refresh(60_000);
             todoPage.refresh();
         }
+        if (chatPage != null) chatPage.setInView(pager.getChildAt(pager.page()) == chatPage);
         Updater.check(this, false, null);
     }
 
     @Override
     protected void onStop() {
         widgets.stop();
+        if (chatPage != null) chatPage.setInView(false);
         inFront = !getSystemService(PowerManager.class).isInteractive();
         // An app was opened from the drawer: next time, start from the home screen again.
         drawer.close(false);
@@ -148,18 +155,35 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
     @Override
     public void onBackPressed() {
         if (drawer.isOpen()) drawer.close(true);
-        else pager.go(index(Pages.HOME), true);
+        else if (chatPage == null || pager.getChildAt(pager.page()) != chatPage || !chatPage.back()) pager.go(index(Pages.HOME), true);
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (request == BIND_WIDGET || request == SET_UP_WIDGET) widgets.onResult(request, result);
+        if (request == PICK_FILE && picking != null) {
+            picking.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            picking = null;
+        }
         refreshHome();
     }
 
     @Override
     public void onRequestPermissionsResult(int request, String[] names, int[] results) {
         if (calendarPage != null) calendarPage.refresh();
+    }
+
+    /** For attaching something in a chat on claude.ai. */
+    boolean pickFile(Intent intent, ValueCallback<Uri[]> chosen) {
+        if (picking != null) picking.onReceiveValue(null);
+        picking = chosen;
+        try {
+            startActivityForResult(intent, PICK_FILE);
+            return true;
+        } catch (RuntimeException e) {
+            picking = null;
+            return false;
+        }
     }
 
     private void refreshHome() { for (HomePage page : homePages) page.refresh(); }
@@ -206,6 +230,7 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
     @Override
     public void onPage(int page) {
         Ui.hideKeyboard(pager);
+        if (chatPage != null) chatPage.setInView(pager.getChildAt(page) == chatPage);
         if (pager.getChildAt(page) == calendarPage) calendarPage.refresh();
         if (pager.getChildAt(page) == todoPage) notes.refresh(15_000);
     }
@@ -225,6 +250,7 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
         Pages.Page page = pages.all().get(pager.page());
         Ui.Menu menu = new Ui.Menu(this);
         if (page.apps()) menu.add(R.string.choose_favourites, () -> apps.chooseFavourites(this, page.id()));
+        if (page.id().equals(Pages.HOME)) menu.add(R.string.add_clock, () -> ((HomePage) pager.getChildAt(pager.page())).addClock());
         menu.add(R.string.add_widget, () -> widgets.add(page.id()))
                 .add(R.string.pages, () -> { if (!chatting()) pages.edit(this, false); })
                 .add(R.string.colours, () -> { if (!chatting()) Theme.choose(this); })

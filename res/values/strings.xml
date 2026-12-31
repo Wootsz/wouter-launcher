@@ -7,7 +7,7 @@
     <string name="make_default">Tap to make this your home screen</string>
     <string name="search">Search apps</string>
     <string name="all_apps">All apps</string>
-    <string name="no_favourites">Hold an empty spot to choose the apps you use most.</string>
+    <string name="no_favourites">Tap Choose apps to put the apps you use most here.</string>
     <string name="choose_favourites">Choose apps for this page</string>
     <string name="hidden_apps">Hidden apps</string>
     <string name="no_hidden">No hidden apps. Hold an app in the list to hide it.</string>
@@ -67,7 +67,7 @@
     <string name="stop">Stop</string>
     <string name="new_chat">New chat</string>
     <string name="thinking">Thinking…</string>
-    <string name="need_key">Ask something here and it opens in the Claude app, which uses your Claude subscription. To get the answers on this page instead, enter an API key from the Claude Console (platform.claude.com). That is paid per use, separately from a subscription.</string>
+    <string name="need_key">What you ask here opens in the Claude app. Choose Menu, then Chat on this page, to use claude.ai here instead.</string>
     <string name="enter_key">Enter API key</string>
     <string name="key_help">The key is stored encrypted on this phone and only sent to Anthropic. Leave this empty to remove it.</string>
     <string name="open_claude_app">Open the Claude app</string>
@@ -104,4 +104,14 @@
     <string name="sample">This is how it looks</string>
     <string name="unreadable">Too hard to read</string>
     <string name="chatting">Claude is still answering. Try again when it is done.</string>
+    <string name="choose_apps">Choose apps</string>
+    <string name="add_clock">Add a clock</string>
+    <string name="remove_clock">Remove this clock</string>
+    <string name="search_place">City or country</string>
+    <string name="hide_done">Hide done</string>
+    <string name="show_done">Show done</string>
+    <string name="hidden_done">%1$d done</string>
+    <string name="use_app">Send questions to the Claude app</string>
+    <string name="use_site">Chat on this page</string>
+    <string name="sign_in_email">Signing in with Google or Apple doesn\'t work inside other apps. Enter the email address of your Claude account below instead. Claude then sends you an email to sign in with.</string>
 </resources>

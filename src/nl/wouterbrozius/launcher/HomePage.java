@@ -24,6 +24,7 @@ final class HomePage extends ScrollView {
     private final String id;
     private final boolean main;
     private final LinearLayout list;
+    private final Clocks clocks;
     private final TextView makeDefault, update, hint;
     private final int rowHeight, slop;
     private List<Apps.App> shown = new ArrayList<>();
@@ -56,9 +57,15 @@ final class HomePage extends ScrollView {
         String day = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM");
         TextClock date = clock(day, day, 16);
         date.setTextColor(Theme.soft);
-        date.setPadding(0, Ui.dp(home, 4), 0, Ui.dp(home, 24));
+        date.setPadding(0, Ui.dp(home, 4), 0, Ui.dp(home, 10));
         date.setOnClickListener(v -> home.goToCalendar());
         if (main) page.addView(date, new LinearLayout.LayoutParams(-2, -2));
+        clocks = main ? new Clocks(home) : null;
+        if (main) {
+            LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-1, -2);
+            below.bottomMargin = Ui.dp(home, 14);
+            page.addView(clocks, below);
+        }
         if (!main && !which.name().isEmpty()) {
             TextView title = Ui.title(home, which.name());
             title.setOnLongClickListener(v -> { home.menu(); return true; });
@@ -79,7 +86,10 @@ final class HomePage extends ScrollView {
         all.setMinHeight(rowHeight);
         all.setPadding(Ui.dp(home, 46), 0, 0, 0); // in line with the names above
         all.setGravity(Gravity.CENTER_VERTICAL);
-        if (main) page.addView(all);
+        TextView choose = Ui.button(home, home.getString(R.string.choose_apps), Theme.soft, () -> apps.chooseFavourites(home, id));
+        choose.setMinHeight(rowHeight);
+        if (main) page.addView(Ui.head(home, all, choose));
+        else page.addView(choose);
         addView(page, new LayoutParams(-1, -1));
         refresh();
     }
@@ -92,6 +102,8 @@ final class HomePage extends ScrollView {
         v.setTextColor(Theme.ink);
         return v;
     }
+
+    void addClock() { clocks.add(); }
 
     void refresh() {
         makeDefault.setVisibility(!main || home.getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_HOME) ? GONE : VISIBLE);

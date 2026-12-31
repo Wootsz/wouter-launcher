@@ -2,12 +2,14 @@ package nl.wouterbrozius.launcher;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Paint;
 import android.net.Uri;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -24,6 +26,8 @@ final class TodoPage extends LinearLayout {
     private final LinearLayout list, adding;
     private final EditText field;
     private final View newList;
+    private final TextView done;
+    private final SharedPreferences store;
     private String target; // id of the list that new items go to
     private String drawn; // what is on screen, to leave it alone if nothing changed
 
@@ -36,7 +40,12 @@ final class TodoPage extends LinearLayout {
         setPadding(side, Ui.dp(home, 24), side, Ui.dp(home, 28));
         newList = Ui.button(home, home.getString(R.string.new_list), Theme.soft,
                 () -> Ui.ask(home, R.string.list_name, null, "", false, name -> { if (!name.isEmpty()) notes.newList(name); }));
-        addView(Ui.head(home, Ui.title(home, R.string.todo), newList));
+        newList.setPadding(side, 0, 0, 0);
+        store = home.getSharedPreferences("todo", HomeActivity.MODE_PRIVATE);
+        done = Ui.button(home, "", Theme.soft, this::toggleDone);
+        LinearLayout head = Ui.head(home, Ui.title(home, R.string.todo), done);
+        head.addView(newList);
+        addView(head);
         list = Ui.column(home);
         ScrollView scroll = new ScrollView(home);
         scroll.setVerticalScrollBarEnabled(false);
@@ -78,18 +87,35 @@ final class TodoPage extends LinearLayout {
 
     private String nameOf(String title) { return title.isEmpty() ? home.getString(R.string.untitled) : title; }
 
+    private boolean hidesDone() { return store.getBoolean("hide-done", false); }
+
+    private void toggleDone() {
+        store.edit().putBoolean("hide-done", !hidesDone()).apply();
+        refresh();
+    }
+
+    /** New items go to this list from now on. */
+    private void addTo(Notes.Todo todo) {
+        target = todo.id;
+        refresh();
+        field.requestFocus();
+        home.getSystemService(InputMethodManager.class).showSoftInput(field, 0);
+    }
+
     void refresh() {
         boolean connected = notes.connected();
         List<Notes.Todo> todos = notes.todos();
         List<String> bodies = new ArrayList<>();
         for (Notes.Todo t : todos) bodies.add(t.id + t.body());
         Notes.Todo target = target();
-        String now = connected + "|" + notes.status() + "|" + (target == null ? "" : target.id) + "|" + bodies + "|" + notes.notes();
+        String now = connected + "|" + hidesDone() + "|" + notes.status() + "|" + (target == null ? "" : target.id) + "|" + bodies + "|" + notes.notes();
         if (now.equals(drawn)) return;
         drawn = now;
 
         list.removeAllViews();
         newList.setVisibility(connected ? VISIBLE : INVISIBLE);
+        done.setVisibility(newList.getVisibility());
+        done.setText(hidesDone() ? R.string.show_done : R.string.hide_done);
         adding.setVisibility(connected && target != null ? VISIBLE : GONE);
         if (!connected) {
             TextView help = Ui.text(home, home.getString(R.string.connect_notes), 16, Theme.soft);
@@ -105,26 +131,38 @@ final class TodoPage extends LinearLayout {
         else field.setHint(home.getString(R.string.add_to, nameOf(TodoText.title(target.body()))));
         for (Notes.Todo todo : todos) {
             String body = todo.body(), title = nameOf(TodoText.title(body));
-            // Tapping a list chooses it for adding; the chosen one is white.
-            TextView head = Ui.button(home, title, todo == target ? Theme.ink : Theme.soft, () -> { this.target = todo.id; refresh(); });
-            head.setTextSize(19);
-            head.setPadding(0, Ui.dp(home, 10), 0, 0);
+            TextView head = Ui.button(home, title, Theme.ink, () -> openNotes("#todos"));
+            head.setTextSize(20);
+            head.setMinHeight(Ui.dp(home, 56));
             head.setOnLongClickListener(v -> {
                 new Ui.Menu(home).add(R.string.remove_ticked, () -> notes.change(todo, TodoText.CLEAR, ""))
                         .add(R.string.open_in_notes, () -> openNotes("#todos")).show(title);
                 return true;
             });
-            list.addView(head);
-            for (TodoText.Item item : TodoText.items(body)) list.addView(row(todo, item));
+            TextView plus = Ui.button(home, "+", Theme.soft, () -> addTo(todo));
+            plus.setTextSize(26);
+            plus.setGravity(Gravity.CENTER);
+            plus.setMinWidth(Ui.dp(home, 56));
+            plus.setMinHeight(Ui.dp(home, 56));
+            plus.setContentDescription(home.getString(R.string.add_to, title));
+            list.addView(Ui.head(home, head, plus));
+            int hidden = 0;
+            for (TodoText.Item item : TodoText.items(body)) {
+                if (item.done() && hidesDone()) hidden++;
+                else list.addView(row(todo, item));
+            }
+            if (hidden > 0) list.addView(Ui.button(home, home.getString(R.string.hidden_done, hidden), Theme.soft, this::toggleDone));
         }
         LinearLayout notesHead = Ui.head(home, Ui.button(home, home.getString(R.string.notes), Theme.ink, () -> openNotes(null)),
                 Ui.button(home, home.getString(R.string.new_note), Theme.soft, () -> openNotes("#new")));
-        ((TextView) notesHead.getChildAt(0)).setTextSize(19);
+        ((TextView) notesHead.getChildAt(0)).setTextSize(20);
         notesHead.setPadding(0, Ui.dp(home, 18), 0, 0);
         list.addView(notesHead);
         for (Notes.Note note : notes.notes()) {
             TextView line = Ui.button(home, nameOf(note.title()), Theme.ink, () -> openNotes("#n/" + note.id()));
+            line.setTextSize(18);
             line.setSingleLine();
+            line.setMinimumHeight(Ui.dp(home, 60)); // setMinHeight does nothing on a single line
             line.setEllipsize(android.text.TextUtils.TruncateAt.END);
             list.addView(line);
         }
@@ -133,11 +171,11 @@ final class TodoPage extends LinearLayout {
     private View row(Notes.Todo todo, TodoText.Item item) {
         LinearLayout row = new LinearLayout(home);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(home, 44));
+        row.setMinimumHeight(Ui.dp(home, 54));
         row.setBackground(Theme.press(row.getContext()));
-        TextView box = Ui.text(home, item.done() ? "☑" : "☐", 20, item.done() ? Theme.soft : Theme.ink);
+        TextView box = Ui.text(home, item.done() ? "☑" : "☐", 22, item.done() ? Theme.soft : Theme.ink);
         row.addView(box, new LayoutParams(Ui.dp(home, 36), -2));
-        TextView text = Ui.text(home, item.text(), 17, item.done() ? Theme.soft : Theme.ink);
+        TextView text = Ui.text(home, item.text(), 18, item.done() ? Theme.soft : Theme.ink);
         if (item.done()) text.setPaintFlags(text.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         row.addView(text, new LayoutParams(0, -2, 1));
         row.setOnClickListener(v -> notes.change(todo, item.done() ? TodoText.UNTICK : TodoText.TICK, item.text()));

@@ -8,6 +8,7 @@ import android.text.format.DateFormat;
 import android.text.util.Linkify;
 import android.util.AtomicFile;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -22,7 +23,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A chat with Claude. The conversation stays until you start a new one. */
+/**
+ * A chat with Claude: claude.ai itself, or with an API key a chat of our own. Questions can also go
+ * to the Claude app. Our own conversation stays until you start a new one.
+ */
 final class ChatPage extends LinearLayout {
     private static final String CLAUDE_APP = "com.anthropic.claude";
 
@@ -32,7 +36,10 @@ final class ChatPage extends LinearLayout {
     private final LinearLayout list, input;
     private final ScrollView scroll;
     private final EditText field;
-    private final TextView send, name;
+    private final TextView send;
+    private final ClaudeSite site;
+    private final Widgets widgets;
+    private boolean inView;
 
     // Only ever added to: Claude's thinking in it is tied to everything before it.
     private JSONArray messages = new JSONArray();
@@ -40,19 +47,31 @@ final class ChatPage extends LinearLayout {
     private Claude running;
     private TextView answer; // the one being written
 
-    ChatPage(HomeActivity home) {
+    ChatPage(HomeActivity home, Widgets widgets) {
         super(home);
         this.home = home;
+        this.widgets = widgets;
         store = home.getSharedPreferences("chat", HomeActivity.MODE_PRIVATE);
         file = new AtomicFile(new File(home.getFilesDir(), "chat.json"));
         setOrientation(VERTICAL);
         int side = Ui.dp(home, 24);
-        setPadding(side, Ui.dp(home, 24), side, Ui.dp(home, 28));
-        name = Ui.title(home, R.string.claude);
+        setPadding(0, Ui.dp(home, 12), 0, Ui.dp(home, 24));
+        View name = Ui.title(home, R.string.claude);
         name.setOnClickListener(v -> settings());
-        addView(Ui.head(home, name, Ui.button(home, home.getString(R.string.new_chat), Theme.soft, this::startOver)));
+        LinearLayout head = Ui.head(home, name, Ui.button(home, home.getString(R.string.new_chat), Theme.soft, this::startOver));
+        TextView menu = Ui.button(home, home.getString(R.string.menu), Theme.soft, this::settings);
+        menu.setPadding(side, 0, 0, 0);
+        head.addView(menu);
+        head.setPadding(side, 0, side, 0);
+        addView(head);
+        LinearLayout added = widgets.column(Pages.CLAUDE);
+        added.setPadding(side, 0, side, 0);
+        addView(added);
+        site = new ClaudeSite(home);
+        addView(site, new LayoutParams(-1, 0, 1));
 
         list = Ui.column(home);
+        list.setPadding(side, 0, side, 0);
         scroll = new ScrollView(home);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
@@ -74,12 +93,26 @@ final class ChatPage extends LinearLayout {
         send.setPadding(side, 0, 0, 0);
         input = Ui.head(home, field, send);
         input.setGravity(Gravity.BOTTOM);
+        input.setPadding(side, 0, side, 0);
         addView(input);
         load();
         draw();
     }
 
     boolean busy() { return running != null; }
+
+    // ---------- claude.ai ----------
+    private boolean usesSite() { return !Secret.has(home, Secret.CLAUDE) && !store.getBoolean("app", false); }
+
+    /** Whether this page is the one on screen. */
+    void setInView(boolean on) {
+        inView = on;
+        if (on && usesSite()) site.show();
+        else site.pause();
+    }
+
+    boolean back() { return usesSite() && site.back(); }
+    void close() { site.close(); }
 
     // ---------- Asking ----------
     private void sendOrStop() {
@@ -209,7 +242,13 @@ final class ChatPage extends LinearLayout {
 
     private void draw() {
         list.removeAllViews();
-        boolean ready = Secret.has(home, Secret.CLAUDE);
+        boolean ready = Secret.has(home, Secret.CLAUDE), web = usesSite();
+        site.setVisibility(web ? VISIBLE : GONE);
+        scroll.setVisibility(web ? GONE : VISIBLE);
+        input.setVisibility(web ? GONE : VISIBLE);
+        if (!web) site.close();
+        else if (inView) site.show();
+        if (web) return;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject m = messages.optJSONObject(i);
             String role = m.optString("role");
@@ -219,7 +258,6 @@ final class ChatPage extends LinearLayout {
             TextView help = Ui.text(home, home.getString(R.string.need_key), 16, Theme.soft);
             help.setPadding(0, Ui.dp(home, 8), 0, Ui.dp(home, 8));
             list.addView(help);
-            list.addView(Ui.button(home, home.getString(R.string.enter_key), Theme.ink, this::enterKey));
             list.addView(Ui.button(home, home.getString(R.string.open_claude_app), Theme.ink, this::openClaudeApp));
         }
         toEnd();
@@ -227,6 +265,10 @@ final class ChatPage extends LinearLayout {
 
     private void startOver() {
         if (running != null) return;
+        if (usesSite()) {
+            site.startOver();
+            return;
+        }
         messages = new JSONArray();
         file.delete();
         draw();
@@ -240,14 +282,22 @@ final class ChatPage extends LinearLayout {
 
     private void settings() {
         int now = Arrays.asList(Claude.MODELS).indexOf(model());
-        new Ui.Menu(home).add(home.getString(R.string.model) + ": " + Claude.MODEL_NAMES[now], () -> {
+        Ui.Menu menu = new Ui.Menu(home);
+        boolean key = Secret.has(home, Secret.CLAUDE);
+        if (!key) menu.add(usesSite() ? R.string.use_app : R.string.use_site, () -> {
+            store.edit().putBoolean("app", usesSite()).apply();
+            draw();
+        });
+        else menu.add(home.getString(R.string.model) + ": " + Claude.MODEL_NAMES[now], () -> {
             Ui.Menu models = new Ui.Menu(home);
             for (int i = 0; i < Claude.MODELS.length; i++) {
                 String id = Claude.MODELS[i];
                 models.add(Claude.MODEL_NAMES[i], () -> store.edit().putString("model", id).apply());
             }
             models.show(home.getString(R.string.model));
-        }).add(R.string.enter_key, this::enterKey).add(R.string.open_claude_app, this::openClaudeApp).show(home.getString(R.string.claude));
+        });
+        menu.add(R.string.add_widget, () -> widgets.add(Pages.CLAUDE)).add(R.string.open_claude_app, this::openClaudeApp)
+                .add(R.string.enter_key, this::enterKey).show(home.getString(R.string.claude));
     }
 
     private void enterKey() {

@@ -30,7 +30,7 @@ import java.util.Locale;
 final class CalendarPage extends LinearLayout {
     private static final int DAYS = 30;
 
-    private record Event(long id, long begin, long end, boolean allDay, String title, LocalDate day) {}
+    private record Event(long id, long begin, long end, boolean allDay, String title, LocalDate day, int colour) {}
 
     private final HomeActivity home;
     private final Widgets widgets;
@@ -109,7 +109,7 @@ final class CalendarPage extends LinearLayout {
         ContentUris.appendId(range, today.plusDays(DAYS + 1).atStartOfDay(zone).toInstant().toEpochMilli());
         List<Event> events = new ArrayList<>();
         try (Cursor c = home.getContentResolver().query(range.build(),
-                new String[] { Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.TITLE },
+                new String[] { Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.TITLE, Instances.DISPLAY_COLOR },
                 Instances.VISIBLE + " = 1 AND IFNULL(" + Instances.SELF_ATTENDEE_STATUS + ", 0) != " + CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
                 null, null)) {
             while (c != null && c.moveToNext()) {
@@ -120,7 +120,7 @@ final class CalendarPage extends LinearLayout {
                 // The end itself doesn't count: a day ends at 0:00 the next day.
                 LocalDate last = Instant.ofEpochMilli(Math.max(begin, end - 1)).atZone(in).toLocalDate();
                 if (last.isBefore(today) || !allDay && end < now || first.isAfter(today.plusDays(DAYS))) continue;
-                events.add(new Event(c.getLong(0), begin, end, allDay, c.getString(4), first.isBefore(today) ? today : first));
+                events.add(new Event(c.getLong(0), begin, end, allDay, c.getString(4), first.isBefore(today) ? today : first, c.getInt(5) | 0xff000000));
             }
         } catch (RuntimeException e) {
             // No calendar on this phone, or permission just withdrawn.
@@ -153,6 +153,11 @@ final class CalendarPage extends LinearLayout {
             boolean earlier = !e.allDay && !DateUtils.isToday(e.begin) && e.day.equals(today);
             TextView time = Ui.text(home, e.allDay || earlier ? home.getString(R.string.all_day) : clock.format(new Date(e.begin)), 14, Theme.soft);
             row.addView(time, new LayoutParams(Ui.dp(home, 72), -2));
+            View colour = new View(home);
+            colour.setBackground(Theme.bar(home, e.colour));
+            LayoutParams bar = new LayoutParams(Ui.dp(home, 4), Ui.dp(home, 28));
+            bar.rightMargin = Ui.dp(home, 14);
+            row.addView(colour, bar);
             String title = e.title == null || e.title.isEmpty() ? home.getString(R.string.no_title) : e.title;
             row.addView(Ui.text(home, title, 17, Theme.ink), new LayoutParams(0, -2, 1));
             row.setOnClickListener(v -> Ui.open(home, new Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id))

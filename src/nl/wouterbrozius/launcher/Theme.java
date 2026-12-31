@@ -67,7 +67,7 @@ final class Theme {
     }
 
     /** Whether Android's own parts (status bar, dialogs) need dark text. */
-    private static boolean light() { return contrast(paper, Color.BLACK) > contrast(paper, Color.WHITE); }
+    static boolean light() { return contrast(paper, Color.BLACK) > contrast(paper, Color.WHITE); }
 
     static AlertDialog.Builder dialog(Context c) {
         return new AlertDialog.Builder(c, light() ? R.style.DialogLight : R.style.Dialog) {
@@ -122,6 +122,8 @@ final class Theme {
     }
 
     static Drawable bubble(Context c) { return round(c, raised, 12); }
+
+    static Drawable bar(Context c, int colour) { return round(c, colour, 2); }
 
     static Drawable box(Context c) { return round(c, raised, 20); }
 
