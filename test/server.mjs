@@ -48,6 +48,13 @@ http.createServer((req, res) => {
     const body = Buffer.concat(chunks), { pathname } = new URL(req.url, 'http://x');
     console.log(req.method, req.url);
     if (pathname === '/v1/messages') return claude(req, res, body);
+    // Like claude.ai: "Ask" turns /new into a conversation, without loading a page.
+    if (pathname.startsWith('/site/')) {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(`<meta name=viewport content="width=device-width"><body style="font:20px sans-serif;color:#888"><p id=p></p>
+        <button style="font-size:30px" onclick="history.pushState(0,'','/site/chat/1234');show()">Ask</button><p>loaded ${Date.now() % 1e6}</p>
+        <script>const show = () => p.textContent = 'At ' + location.pathname; show()</script>`);
+    }
     if (pathname.startsWith('/updates/')) {
       const file = join(updates, pathname.slice(9).replace(/[^\w.-]/g, ''));
       res.writeHead(existsSync(file) ? 200 : 404);

@@ -81,6 +81,7 @@ final class Config {
     static final String UPDATES = "${test ? pc + '/updates/' : 'https://raw.githubusercontent.com/Wootsz/wouter-launcher/release/'}";
     static final String NOTES = "${test ? pc + '/notes/' : 'https://www.wouterbrozius.nl/notes/'}";
     static final String CLAUDE = "${test ? pc + '/v1/messages' : 'https://api.anthropic.com/v1/messages'}";
+    static final String SITE = "${test ? pc + '/site/' : 'https://claude.ai/'}";
     private Config() {}
 }
 `);

@@ -2,7 +2,9 @@ package nl.wouterbrozius.launcher;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.view.ContextThemeWrapper;
 import android.view.MotionEvent;
 import android.webkit.RenderProcessGoneDetail;
@@ -18,23 +20,39 @@ import android.widget.FrameLayout;
  * browser; the launcher doesn't see or do anything with what is on it.
  */
 final class ClaudeSite extends FrameLayout {
-    private static final String START = "https://claude.ai/new";
+    private static final String START = Config.SITE + "new";
 
     private final HomeActivity home;
+    private final SharedPreferences store;
     private WebView web; // made on the first visit, as it takes a lot of memory
+    private boolean inView;
+    private long lastGone;
 
     ClaudeSite(HomeActivity home) {
         super(home);
         this.home = home;
+        store = home.getSharedPreferences("chat", HomeActivity.MODE_PRIVATE);
     }
 
     /** Its page is in view. */
     void show() {
+        inView = true;
         if (web == null) make();
         web.onResume();
     }
 
-    void pause() { if (web != null) web.onPause(); }
+    void pause() {
+        inView = false;
+        if (web != null) web.onPause();
+    }
+
+    /**
+     * Keeps the address of the conversation, to open that one again if Android had to stop the
+     * page or the launcher. Only the address: what is in the conversation stays on claude.ai.
+     */
+    private void remember(String at) {
+        if (at != null && at.startsWith(Config.SITE) && !signsIn(at)) store.edit().putString("at", at).apply();
+    }
 
     void startOver() {
         show();
@@ -65,13 +83,18 @@ final class ClaudeSite extends FrameLayout {
     }
 
     private boolean signingIn() {
-        String at = web == null ? null : web.getUrl(), path = at == null ? null : Uri.parse(at).getPath();
-        return path != null && (path.startsWith("/login") || path.startsWith("/magic-link"));
+        return web != null && web.getUrl() != null && signsIn(web.getUrl());
+    }
+
+    private static boolean signsIn(String at) {
+        String path = Uri.parse(at).getPath();
+        return path != null && path.matches("/(login|logout|magic-link|oauth|onboarding).*");
     }
 
     /** Sign-in and help pages of Claude stay here; other links go to the browser. */
     private static boolean ours(Uri link) {
         String host = link.getHost();
+        if (link.toString().startsWith(Config.SITE)) return true;
         if (!"https".equals(link.getScheme()) || host == null) return false;
         for (String name : new String[] { "claude.ai", "claude.com", "anthropic.com" }) {
             if (host.equals(name) || host.endsWith("." + name)) return true;
@@ -85,6 +108,8 @@ final class ClaudeSite extends FrameLayout {
         web = new WebView(new ContextThemeWrapper(home, Theme.light()
                 ? android.R.style.Theme_DeviceDefault_Light_NoActionBar : android.R.style.Theme_DeviceDefault_NoActionBar));
         web.setBackgroundColor(Theme.paper);
+        // Keep it as long as the launcher itself, also while another page or app is in front.
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -108,8 +133,18 @@ final class ClaudeSite extends FrameLayout {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 close(); // Android needed the memory. Without this, the whole launcher would stop.
+                // If you are looking at it, open it again; but not over and over, if the page itself is the problem.
+                if (inView) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - lastGone > 20_000) post(() -> { if (inView) show(); });
+                    lastGone = now;
+                }
                 return true;
             }
+
+            /** Also called when the site changes the address without loading a page, as it does for a new conversation. */
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean again) { remember(url); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -118,6 +153,6 @@ final class ClaudeSite extends FrameLayout {
             }
         });
         addView(web, new LayoutParams(-1, -1));
-        web.loadUrl(START);
+        web.loadUrl(store.getString("at", START));
     }
 }
