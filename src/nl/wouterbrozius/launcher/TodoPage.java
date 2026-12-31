@@ -3,7 +3,6 @@ package nl.wouterbrozius.launcher;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Paint;
 import android.net.Uri;
 import android.text.InputType;
 import android.view.Gravity;
@@ -18,17 +17,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Your to-do lists, with the latest notes below them. */
-final class TodoPage extends LinearLayout {
+final class TodoPage extends LinearLayout implements TodoRow.Owner {
+    private record Removed(String todo, TodoText.Change change) {}
+
     private static final String NOTES_APP = "nl.wouterbrozius.notes";
 
     private final HomeActivity home;
     private final Notes notes;
-    private final LinearLayout list, adding;
+    private final LinearLayout list, adding, undo;
     private final EditText field;
     private final View newList;
     private final TextView done;
     private final SharedPreferences store;
     private String target; // id of the list that new items go to
+    private int moving; // rows that are on the move
+    private Removed removed; // can still be undone
+    private final Runnable settle = this::settle;
     private String drawn; // what is on screen, to leave it alone if nothing changed
 
     TodoPage(HomeActivity home, Notes notes) {
@@ -51,6 +55,15 @@ final class TodoPage extends LinearLayout {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         addView(scroll, new LayoutParams(-1, 0, 1));
+
+        TextView gone = Ui.text(home, "", 16, Theme.soft);
+        gone.setSingleLine();
+        gone.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView back = Ui.button(home, home.getString(R.string.undo), Theme.ink, this::undo);
+        back.setPadding(side, 0, 0, 0);
+        undo = Ui.head(home, gone, back);
+        undo.setVisibility(GONE);
+        addView(undo);
 
         field = new EditText(home);
         field.setTextColor(Theme.ink);
@@ -103,10 +116,14 @@ final class TodoPage extends LinearLayout {
     }
 
     void refresh() {
+        if (moving == 0) draw(); // otherwise it comes back when they are done
+    }
+
+    private void draw() {
         boolean connected = notes.connected();
         List<Notes.Todo> todos = notes.todos();
         List<String> bodies = new ArrayList<>();
-        for (Notes.Todo t : todos) bodies.add(t.id + t.body());
+        for (Notes.Todo t : todos) bodies.add(t.id + body(t));
         Notes.Todo target = target();
         String now = connected + "|" + hidesDone() + "|" + notes.status() + "|" + (target == null ? "" : target.id) + "|" + bodies + "|" + notes.notes();
         if (now.equals(drawn)) return;
@@ -130,12 +147,12 @@ final class TodoPage extends LinearLayout {
         if (target == null) list.addView(Ui.text(home, home.getString(R.string.no_lists), 16, Theme.soft));
         else field.setHint(home.getString(R.string.add_to, nameOf(TodoText.title(target.body()))));
         for (Notes.Todo todo : todos) {
-            String body = todo.body(), title = nameOf(TodoText.title(body));
+            String body = body(todo), title = nameOf(TodoText.title(body));
             TextView head = Ui.button(home, title, Theme.ink, () -> openNotes("#todos"));
             head.setTextSize(20);
             head.setMinHeight(Ui.dp(home, 56));
             head.setOnLongClickListener(v -> {
-                new Ui.Menu(home).add(R.string.remove_ticked, () -> notes.change(todo, TodoText.CLEAR, ""))
+                new Ui.Menu(home).add(R.string.remove_ticked, () -> clear(todo))
                         .add(R.string.open_in_notes, () -> openNotes("#todos")).show(title);
                 return true;
             });
@@ -169,21 +186,88 @@ final class TodoPage extends LinearLayout {
     }
 
     private View row(Notes.Todo todo, TodoText.Item item) {
-        LinearLayout row = new LinearLayout(home);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(home, 54));
-        row.setBackground(Theme.press(row.getContext()));
-        TextView box = Ui.text(home, item.done() ? "☑" : "☐", 22, item.done() ? Theme.soft : Theme.ink);
-        row.addView(box, new LayoutParams(Ui.dp(home, 36), -2));
-        TextView text = Ui.text(home, item.text(), 18, item.done() ? Theme.soft : Theme.ink);
-        if (item.done()) text.setPaintFlags(text.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-        row.addView(text, new LayoutParams(0, -2, 1));
-        row.setOnClickListener(v -> notes.change(todo, item.done() ? TodoText.UNTICK : TodoText.TICK, item.text()));
+        TodoRow row = new TodoRow(home, todo.id, item, this);
         row.setOnLongClickListener(v -> {
-            new Ui.Menu(home).add(R.string.remove, () -> notes.change(todo, TodoText.REMOVE, item.text())).show(item.text());
+            new Ui.Menu(home).add(R.string.remove, () -> swipedAway(row)).show(item.text());
             return true;
         });
         return row;
+    }
+
+    private List<TodoRow> rows(String todo) {
+        List<TodoRow> rows = new ArrayList<>();
+        for (int i = 0; i < list.getChildCount(); i++) if (list.getChildAt(i) instanceof TodoRow r && r.todo.equals(todo)) rows.add(r);
+        return rows;
+    }
+
+    // ---------- Moving rows ----------
+    @Override
+    public void moving(boolean on) {
+        moving += on ? 1 : -1;
+        if (moving == 0) post(this::refresh);
+    }
+
+    private void change(String id, String what, String text) {
+        for (Notes.Todo t : notes.todos()) if (t.id.equals(id)) { notes.change(t, what, text); return; }
+    }
+
+    @Override
+    public void ticked(TodoRow row) {
+        change(row.todo, row.done() ? TodoText.TICK : TodoText.UNTICK, row.text);
+        // If ticked items are hidden, it goes after you have seen the tick.
+        if (row.done() && hidesDone()) {
+            moving(true);
+            postDelayed(() -> {
+                if (row.done() && row.isAttachedToWindow()) row.fold(null);
+                moving(false);
+            }, 450);
+        }
+    }
+
+    /** It is only really removed when "Undo" goes away. */
+    @Override
+    public void swipedAway(TodoRow row) {
+        settle();
+        removed = new Removed(row.todo, new TodoText.Change(row.done() ? TodoText.REMOVE_DONE : TodoText.REMOVE, row.text));
+        ((TextView) undo.getChildAt(0)).setText(home.getString(R.string.removed, row.text));
+        undo.setVisibility(VISIBLE);
+        row.slideAway(null);
+        postDelayed(settle, 5000);
+    }
+
+    /** Makes the last removal final. */
+    void settle() {
+        removeCallbacks(settle);
+        undo.setVisibility(GONE);
+        Removed r = removed;
+        if (r == null) return;
+        removed = null;
+        change(r.todo, r.change.what(), r.change.text());
+    }
+
+    private void undo() {
+        Removed r = removed;
+        removed = null;
+        settle();
+        if (r == null) return;
+        draw(); // at once, also if the row was still leaving
+        for (TodoRow row : rows(r.todo)) {
+            if (!row.text.equals(r.change.text()) || row.done() != r.change.what().equals(TodoText.REMOVE_DONE)) continue;
+            row.unfold(list.getWidth());
+            break;
+        }
+    }
+
+    private void clear(Notes.Todo todo) {
+        moving(true);
+        for (TodoRow row : rows(todo.id)) if (row.done()) row.fold(null);
+        change(todo.id, TodoText.CLEAR, "");
+        moving(false);
+    }
+
+    /** The text of a list as you see it: without what was just removed. */
+    private String body(Notes.Todo todo) {
+        return removed != null && removed.todo.equals(todo.id) ? TodoText.apply(todo.body(), removed.change) : todo.body();
     }
 
     /** In the Notes app, or in the browser if that isn't installed or is too old to do this. */

@@ -114,4 +114,9 @@
     <string name="use_app">Send questions to the Claude app</string>
     <string name="use_site">Chat on this page</string>
     <string name="sign_in_email">Signing in with Google or Apple doesn\'t work inside other apps. Enter the email address of your Claude account below instead. Claude then sends you an email to sign in with.</string>
+    <string name="undo">Undo</string>
+    <string name="removed">%1$s removed</string>
+    <string name="calendars">Calendars</string>
+    <string name="no_calendars">There are no calendars on this phone yet.</string>
+    <string name="not_synced">Not on this phone. Turn on sync for it in Google Calendar.</string>
 </resources>

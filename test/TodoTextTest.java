@@ -30,6 +30,10 @@ public class TodoTextTest {
         same(apply("Shop\n\n", "add", "eggs"), "Shop\n- [ ] eggs\n\n", "first item before empty lines");
         same(apply(list, "remove", "milk"), "# Shop\n- [x] bread\n\nnot a task", "remove");
         same(apply(list, "remove", "gone"), list, "removing what is no longer there");
+        same(apply("- [ ] a\n- [x] a", "remove-done", "a"), "- [ ] a", "remove the ticked one of two");
+        same(apply("- [x] a\n- [ ] a", "remove", "a"), "- [x] a", "remove the open one of two");
+        same(apply("- [ ] a\n- [ ] a\n- [x] a", "remove", "a"), "- [ ] a\n- [x] a", "remove one of two open ones");
+        same(apply("- [x] a", "remove", "a"), "", "remove what was ticked elsewhere meanwhile");
         same(apply(list, "clear", ""), "# Shop\n- [ ] milk\n\nnot a task", "clear ticked");
         same(apply("- [ ] a\n- [ ] a", "tick", "a"), "- [x] a\n- [ ] a", "same text twice");
         same(apply("- [x] a\n- [ ] a", "tick", "a"), "- [x] a\n- [x] a", "same text twice, the other one");

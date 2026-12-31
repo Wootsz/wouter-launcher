@@ -25,7 +25,8 @@ Swipe up for all apps, with search. It needs Android 12 or newer.
 - **Hold an app** to rename, hide or uninstall it. On a page, hold and move it to change the order.
 - **Hold a widget** to make it taller or shorter, or to remove it.
 - **Clocks**: choose **Add a clock** in the menu of the home page for the time in another place. Tap a clock to remove it.
-- **To-do**: tap the name of a list to open it in the notes app, and **+** to add to that list. **Hide done** hides what you ticked.
+- **Calendars**, on the calendar page, chooses which ones you see. Until you change one it follows Google Calendar.
+- **To-do**: tap the name of a list to open it in the notes app, and **+** to add to that list. **Hide done** hides what you ticked. Swipe the text of an item sideways to remove it; a swipe that starts anywhere else turns the page.
 
 ## Change it
 

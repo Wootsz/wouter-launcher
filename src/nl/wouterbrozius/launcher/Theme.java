@@ -125,6 +125,13 @@ final class Theme {
 
     static Drawable bar(Context c, int colour) { return round(c, colour, 2); }
 
+    /** A box in the colour of a calendar: filled if it is on. */
+    static Drawable check(Context c, int colour, boolean on) {
+        GradientDrawable shape = round(c, on ? colour : Color.TRANSPARENT, 4);
+        shape.setStroke(Ui.dp(c, 2), colour);
+        return shape;
+    }
+
     static Drawable box(Context c) { return round(c, raised, 20); }
 
     static Drawable cursor(Context c) {

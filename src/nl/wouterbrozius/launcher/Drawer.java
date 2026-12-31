@@ -5,12 +5,15 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -52,7 +55,15 @@ final class Drawer extends LinearLayout {
         int side = Ui.dp(context, 24);
         setPadding(side, Ui.dp(context, 8), side, 0);
 
-        search = new EditText(context);
+        search = new EditText(context) {
+            /** One press of Back closes the drawer, also while the keyboard is up. */
+            @Override
+            public boolean onKeyPreIme(int key, KeyEvent e) {
+                if (key != KeyEvent.KEYCODE_BACK || !open) return super.onKeyPreIme(key, e);
+                if (e.getAction() == KeyEvent.ACTION_UP) close(true);
+                return true;
+            }
+        };
         search.setHint(R.string.search);
         search.setHintTextColor(Theme.soft);
         search.setTextColor(Theme.ink);
@@ -78,6 +89,11 @@ final class Drawer extends LinearLayout {
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, row, i, id) -> apps.open(row, shown.get(i)));
         list.setOnItemLongClickListener((p, row, i, id) -> { apps.menu(context, shown.get(i)); return true; });
+        // Looking through the list instead of typing: make room for it.
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView v, int state) { if (state == SCROLL_STATE_TOUCH_SCROLL) Ui.hideKeyboard(v); }
+            @Override public void onScroll(AbsListView v, int first, int visible, int all) {}
+        });
         addView(list, new LayoutParams(-1, 0, 1));
 
         search.addTextChangedListener(new TextWatcher() {
@@ -107,6 +123,8 @@ final class Drawer extends LinearLayout {
         setAlpha(0);
         setTranslationY(Ui.dp(getContext(), 80));
         animate().alpha(1).translationY(0).setDuration(180).setInterpolator(new DecelerateInterpolator(1.7f)).withLayer().withEndAction(null);
+        search.requestFocus();
+        post(() -> { if (open) getContext().getSystemService(InputMethodManager.class).showSoftInput(search, 0); });
     }
 
     void close(boolean smoothly) {

@@ -115,6 +115,7 @@ public class HomeActivity extends Activity implements LoopPager.Listener {
     @Override
     protected void onStop() {
         widgets.stop();
+        if (todoPage != null) todoPage.settle();
         if (chatPage != null) chatPage.setInView(false);
         inFront = !getSystemService(PowerManager.class).isInteractive();
         // An app was opened from the drawer: next time, start from the home screen again.

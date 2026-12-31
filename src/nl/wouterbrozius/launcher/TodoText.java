@@ -14,7 +14,7 @@ final class TodoText {
     record Change(String what, String text) {}
     record Item(String text, boolean done) {}
 
-    static final String TICK = "tick", UNTICK = "untick", ADD = "add", REMOVE = "remove", CLEAR = "clear";
+    static final String TICK = "tick", UNTICK = "untick", ADD = "add", REMOVE = "remove", REMOVE_DONE = "remove-done", CLEAR = "clear";
 
     private static final Pattern TASK = Pattern.compile("^(\\s*(?:[-*+]|\\d+[.)])\\s+\\[)([ xX])(\\]\\s+)(.*?)\\s*$");
 
@@ -48,6 +48,19 @@ final class TodoText {
             lines.add(at + 1, "- [ ] " + change.text.replaceAll("\\s+", " ").trim());
             return String.join("\n", lines);
         }
+        if (change.what.equals(REMOVE) || change.what.equals(REMOVE_DONE)) {
+            // Two items can have the same text: take the one that is ticked, or not, as it was on screen.
+            int at = -1;
+            for (int i = lines.size() - 1; i >= 0; i--) {
+                Matcher m = TASK.matcher(lines.get(i));
+                if (!m.matches() || !m.group(4).equals(change.text)) continue;
+                boolean same = m.group(2).equals(" ") == change.what.equals(REMOVE);
+                boolean found = at >= 0 && TASK.matcher(lines.get(at)).replaceFirst("$2").equals(" ") == change.what.equals(REMOVE);
+                if (same || !found) at = i;
+            }
+            if (at >= 0) lines.remove(at);
+            return String.join("\n", lines);
+        }
         for (int i = 0; i < lines.size(); i++) {
             Matcher m = TASK.matcher(lines.get(i));
             if (!m.matches()) continue;
@@ -57,9 +70,8 @@ final class TodoText {
                 continue;
             }
             if (!m.group(4).equals(change.text)) continue;
-            if (change.what.equals(REMOVE)) lines.remove(i);
             // Two items can have the same text: take the first that isn't like this yet.
-            else if (done == change.what.equals(TICK)) continue;
+            if (done == change.what.equals(TICK)) continue;
             else lines.set(i, m.group(1) + (done ? " " : "x") + m.group(3) + m.group(4));
             break;
         }

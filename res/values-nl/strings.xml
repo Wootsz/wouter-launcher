@@ -114,4 +114,9 @@
     <string name="use_app">Vragen naar de Claude-app sturen</string>
     <string name="use_site">Chatten op deze pagina</string>
     <string name="sign_in_email">Inloggen met Google of Apple werkt niet binnen andere apps. Vul in plaats daarvan hieronder het e-mailadres van je Claude-account in. Claude stuurt je dan een e-mail om mee in te loggen.</string>
+    <string name="undo">Zet terug</string>
+    <string name="removed">%1$s weggehaald</string>
+    <string name="calendars">Agenda\'s</string>
+    <string name="no_calendars">Er staan nog geen agenda\'s op deze telefoon.</string>
+    <string name="not_synced">Niet op deze telefoon. Zet synchroniseren ervoor aan in Google Agenda.</string>
 </resources>

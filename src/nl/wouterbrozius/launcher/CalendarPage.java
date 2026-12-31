@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** The coming 30 days from the calendars on this phone, such as Google Calendar; or widgets instead. */
 final class CalendarPage extends LinearLayout {
@@ -35,6 +36,7 @@ final class CalendarPage extends LinearLayout {
     private final HomeActivity home;
     private final Widgets widgets;
     private final LinearLayout list;
+    private final View choose;
     private boolean watching;
     private List<Event> shown;
     private LocalDate shownOn;
@@ -59,8 +61,13 @@ final class CalendarPage extends LinearLayout {
         View title = Ui.title(home, R.string.calendar);
         title.setOnClickListener(v -> Ui.open(home, new Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon()
                 .appendPath("time").appendPath(String.valueOf(System.currentTimeMillis())).build())));
-        addView(Ui.head(home, title, Ui.button(home, home.getString(R.string.new_event), Theme.soft,
-                () -> Ui.open(home, new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)))));
+        choose = Ui.button(home, home.getString(R.string.calendars), Theme.soft, () -> Calendars.choose(home, this::refresh));
+        LinearLayout head = Ui.head(home, title, choose);
+        TextView add = Ui.button(home, home.getString(R.string.new_event), Theme.soft,
+                () -> Ui.open(home, new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)));
+        add.setPadding(side, 0, 0, 0);
+        head.addView(add);
+        addView(head);
         LinearLayout inside = Ui.column(home);
         inside.addView(widgets.column(Pages.CALENDAR));
         list = Ui.column(home);
@@ -75,9 +82,11 @@ final class CalendarPage extends LinearLayout {
 
     void refresh() {
         boolean replaced = widgets.any(Pages.CALENDAR);
+        boolean allowed = home.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
         list.setVisibility(replaced ? GONE : VISIBLE);
+        choose.setVisibility(replaced || !allowed ? GONE : VISIBLE);
         if (replaced) return;
-        if (home.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+        if (!allowed) {
             shown = null;
             list.removeAllViews();
             list.addView(Ui.button(home, home.getString(R.string.calendar_allow), Theme.ink,
@@ -108,11 +117,13 @@ final class CalendarPage extends LinearLayout {
         ContentUris.appendId(range, today.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
         ContentUris.appendId(range, today.plusDays(DAYS + 1).atStartOfDay(zone).toInstant().toEpochMilli());
         List<Event> events = new ArrayList<>();
+        Set<Long> shown = Calendars.shown(home);
         try (Cursor c = home.getContentResolver().query(range.build(),
-                new String[] { Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.TITLE, Instances.DISPLAY_COLOR },
-                Instances.VISIBLE + " = 1 AND IFNULL(" + Instances.SELF_ATTENDEE_STATUS + ", 0) != " + CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
+                new String[] { Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.TITLE, Instances.DISPLAY_COLOR, Instances.CALENDAR_ID },
+                "IFNULL(" + Instances.SELF_ATTENDEE_STATUS + ", 0) != " + CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
                 null, null)) {
             while (c != null && c.moveToNext()) {
+                if (!shown.contains(c.getLong(6))) continue;
                 boolean allDay = c.getInt(3) == 1;
                 long begin = c.getLong(1), end = c.getLong(2);
                 ZoneId in = allDay ? ZoneOffset.UTC : zone;
@@ -120,7 +131,7 @@ final class CalendarPage extends LinearLayout {
                 // The end itself doesn't count: a day ends at 0:00 the next day.
                 LocalDate last = Instant.ofEpochMilli(Math.max(begin, end - 1)).atZone(in).toLocalDate();
                 if (last.isBefore(today) || !allDay && end < now || first.isAfter(today.plusDays(DAYS))) continue;
-                events.add(new Event(c.getLong(0), begin, end, allDay, c.getString(4), first.isBefore(today) ? today : first, c.getInt(5) | 0xff000000));
+                events.add(new Event(c.getLong(0), begin, end, allDay, c.getString(4), first.isBefore(today) ? today : first, Calendars.colour(c.getInt(5))));
             }
         } catch (RuntimeException e) {
             // No calendar on this phone, or permission just withdrawn.
