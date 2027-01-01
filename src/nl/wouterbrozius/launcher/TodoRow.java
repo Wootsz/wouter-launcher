@@ -20,8 +20,8 @@ import android.widget.TextView;
 import java.util.function.Consumer;
 
 /**
- * One item of a to-do list. Tap it to tick it; swipe its text sideways to remove it. Only a swipe
- * that starts on the text itself is for the item: anywhere else it turns the page.
+ * One item of a to-do list. Tap it to tick it; swipe its text to the left to remove it. Only a swipe
+ * to the left that starts on the text itself is for the item: any other turns the page.
  */
 final class TodoRow extends FrameLayout {
     interface Owner {
@@ -136,11 +136,10 @@ final class TodoRow extends FrameLayout {
         requestLayout();
     }
 
-    /** Slides the text away, to the side it was going, and closes the gap. */
+    /** Slides the text away to the left, and closes the gap. */
     void slideAway(Runnable then) {
         leaving = true;
-        float from = inside.getTranslationX();
-        move(from, from < 0 ? -getWidth() : getWidth(), 180, this::slide, () -> fold(then));
+        move(inside.getTranslationX(), -getWidth(), 180, this::slide, () -> fold(then));
     }
 
     void unfold(int width) {
@@ -167,7 +166,7 @@ final class TodoRow extends FrameLayout {
         if (x == 0 || leaving && !swiping) return;
         hint.setColor(far ? Theme.ink : Theme.soft);
         hint.setAlpha((int) (255 * Math.max(0, Math.min(1, (Math.abs(x) - width) / Ui.dp(getContext(), 24))))); // once there is room
-        canvas.drawText(remove, x > 0 ? 0 : getWidth() - width, getHeight() / 2f - (hint.ascent() + hint.descent()) / 2, hint);
+        canvas.drawText(remove, getWidth() - width, getHeight() / 2f - (hint.ascent() + hint.descent()) / 2, hint);
     }
 
     // ---------- Swiping ----------
@@ -188,16 +187,16 @@ final class TodoRow extends FrameLayout {
             case MotionEvent.ACTION_MOVE -> {
                 float dx = e.getX() - downX, dy = e.getY() - downY;
                 if (onWords && !swiping) {
-                    if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) begin(e, dx);
-                    else if (Math.abs(dy) > slop) { // scrolling
+                    if (-dx > slop && -dx > Math.abs(dy)) begin(e, dx);
+                    else if (dx > slop || Math.abs(dy) > slop) { // turning the page, or scrolling
                         onWords = false;
                         getParent().requestDisallowInterceptTouchEvent(false);
                     }
                 }
                 if (swiping) {
                     speed.addMovement(e);
-                    slide(e.getX() - start);
-                    boolean now = Math.abs(e.getX() - start) > enough;
+                    slide(Math.min(0, e.getX() - start));
+                    boolean now = start - e.getX() > enough;
                     if (now != far) {
                         far = now;
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -220,9 +219,8 @@ final class TodoRow extends FrameLayout {
     private void begin(MotionEvent e, float dx) {
         swiping = true;
         owner.moving(true);
-        start = downX + Math.signum(dx) * slop; // so the text doesn't jump
-        // Text near the edge of the screen has less room to go there.
-        float room = dx > 0 ? getResources().getDisplayMetrics().widthPixels - e.getRawX() + dx : e.getRawX() - dx;
+        start = downX - slop; // so the text doesn't jump
+        float room = e.getRawX() - dx; // less if the finger came down near the edge of the screen
         enough = Math.min(Ui.dp(getContext(), 120), Math.max(Ui.dp(getContext(), 40), room * 0.55f));
         MotionEvent cancel = MotionEvent.obtain(e);
         cancel.setAction(MotionEvent.ACTION_CANCEL);
