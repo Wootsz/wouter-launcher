@@ -1,1 +1,1 @@
-{"version":6,"sha256":"7ce7392306813b9c45d724733bcfaf82cc2c2d6e15276fabb34b9aab5d3ad48d","changes":"Uses less battery: the Claude page sleeps when you leave it, and no longer stays blank after the screen was off"}
+{"version":7,"sha256":"118cb579740f9d15d12e4723e3da2937b47d1f3df5874bfe2ceec3043beddf26","changes":"Swiping a to-do item to the right no longer removes it, but turns the page"}
